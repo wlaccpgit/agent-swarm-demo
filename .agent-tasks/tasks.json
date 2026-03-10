@@ -1,5 +1,20 @@
 {
-  "tasks": [],
+"tasks": [
+    {
+      "id": "feat-user-login",
+      "branch": "feat-user-login-20260310-151046",
+      "worktree": "C:/Users/wlxia/.openclaw/workspace/agent-swarm/worktrees/feat-user-login",
+      "agent": "claude-code",
+      "model": "claude-sonnet-4",
+      "description": "实现用户登录功能，包括前端页面和后端 Java 代码",
+      "priority": "high",
+      "status": "running",
+      "startedAt": "2026-03-10T15:10:50Z",
+      "retries": 0,
+      "pid": 24180,
+      "notifyOnComplete": true
+    }
+  ],
   "config": {
     "maxConcurrentAgents": 4,
     "maxRetries": 3,
