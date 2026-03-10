@@ -13,19 +13,19 @@
         "command": "codex",
         "model": "gpt-4.1",
         "strengths": ["backend", "bug-fixes", "refactoring", "complex-logic"],
-        "description": "主力 - 后端逻辑、复杂 bug、多文件重构"
+        "description": "Main - backend, bugs, refactoring"
       },
       "claude-code": {
         "command": "claude",
-        "model": "claude-opus-4",
+        "model": "claude-sonnet-4",
         "strengths": ["frontend", "git-operations", "quick-fixes"],
-        "description": "速度型 - 前端工作、git 操作"
+        "description": "Fast - frontend, git ops"
       },
       "gemini": {
         "command": "gemini",
         "model": "gemini-2.0-flash",
         "strengths": ["design", "ui", "css"],
-        "description": "设计师 - UI 设计、样式"
+        "description": "Designer - UI, styles"
       }
     }
   },
