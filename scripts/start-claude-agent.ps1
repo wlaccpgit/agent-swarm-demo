@@ -1,0 +1,193 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    启动一个 Claude Code Agent 任务
+
+.DESCRIPTION
+    创建独立的 git worktree，启动后台 Claude Code 进程，记录任务状态
+
+.PARAMETER TaskId
+    任务唯一标识符（用于 worktree 名称）
+
+.PARAMETER Description
+    任务描述（会传递给 Claude Code）
+
+.PARAMETER Model
+    使用的 Claude 模型（可选，默认 claude-opus-4）
+
+.PARAMETER Priority
+    优先级: low, medium, high
+
+.EXAMPLE
+    ./start-claude-agent.ps1 -TaskId "feat-templates" -Description "实现自定义模板功能" -Priority "high"
+#>
+
+param(
+    [Parameter(Mandatory=$true)]
+    [string]$TaskId,
+
+    [Parameter(Mandatory=$true)]
+    [string]$Description,
+
+    [Parameter(Mandatory=$false)]
+    [string]$Model = "claude-sonnet-4",
+
+    [Parameter(Mandatory=$false)]
+    [ValidateSet("low", "medium", "high")]
+    [string]$Priority = "medium"
+)
+
+$ErrorActionPreference = "Stop"
+
+# 配置
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$WorktreesPath = Join-Path $RepoRoot "worktrees"
+$TasksFile = Join-Path $RepoRoot ".agent-tasks/tasks.json"
+
+Write-Host "🤖 Starting Claude Code Agent" -ForegroundColor Cyan
+Write-Host "   Task: $TaskId" -ForegroundColor Gray
+Write-Host "   Model: $Model" -ForegroundColor Gray
+Write-Host "   Description: $Description" -ForegroundColor Gray
+Write-Host ""
+
+# 加载配置
+$tasks = Get-Content $TasksFile | ConvertFrom-Json
+
+# 检查是否已有同名任务
+$existingTask = $tasks.tasks | Where-Object { $_.id -eq $TaskId -and $_.status -eq "running" }
+if ($existingTask) {
+    Write-Host "❌ Task '$TaskId' is already running!" -ForegroundColor Red
+    exit 1
+}
+
+# 检查并发限制
+$runningCount = ($tasks.tasks | Where-Object { $_.status -eq "running" }).Count
+if ($runningCount -ge $tasks.config.maxConcurrentAgents) {
+    Write-Host "⚠️ Max concurrent agents reached ($runningCount/$($tasks.config.maxConcurrentAgents))" -ForegroundColor Yellow
+    exit 1
+}
+
+# 创建分支名
+$branchName = "$TaskId-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+
+# 创建 worktree
+$worktreePath = Join-Path $WorktreesPath $TaskId
+Write-Host "📁 Creating worktree: $worktreePath" -ForegroundColor Yellow
+
+Push-Location $RepoRoot
+try {
+    # 确保在 main 分支并拉取最新
+    git checkout main 2>$null
+    git pull origin main 2>$null
+    
+    # 创建 worktree
+    if (Test-Path $worktreePath) {
+        Write-Host "⚠️ Worktree already exists, removing..." -ForegroundColor Yellow
+        git worktree remove $worktreePath --force 2>$null
+        Remove-Item -Recurse -Force $worktreePath 2>$null
+    }
+    
+    git worktree add $worktreePath -b $branchName origin/main 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to create worktree"
+    }
+    
+    # 安装依赖
+    Push-Location $worktreePath
+    if (Test-Path "package.json") {
+        Write-Host "📦 Installing dependencies..." -ForegroundColor Yellow
+        npm install --silent 2>$null
+    }
+    Pop-Location
+    
+} finally {
+    Pop-Location
+}
+
+# 生成详细 prompt
+$prompt = @"
+任务: $Description
+
+请完成这个任务，然后：
+1. 提交代码（使用有意义的 commit message）
+2. 推送到远程分支
+3. 创建 PR（使用 gh pr create --fill）
+
+工作目录: $worktreePath
+分支: $branchName
+
+注意事项：
+- 保持代码简洁
+- 添加必要的测试
+- 遵循现有代码风格
+"@
+
+Write-Host ""
+Write-Host "📝 Prompt generated" -ForegroundColor Yellow
+
+# 创建任务记录
+$taskRecord = @{
+    id = $TaskId
+    branch = $branchName
+    worktree = $worktreePath
+    agent = "claude-code"
+    model = $Model
+    description = $Description
+    priority = $Priority
+    status = "running"
+    startedAt = (Get-Date -AsUTC).ToString("o")
+    retries = 0
+    pid = $null
+    notifyOnComplete = $true
+}
+
+# 保存 prompt 到文件
+$promptFile = Join-Path $RepoRoot ".agent-tasks/$TaskId-prompt.md"
+$prompt | Out-File $promptFile -Encoding utf8
+
+# 启动 Claude Code (后台进程)
+Write-Host "🚀 Launching Claude Code..." -ForegroundColor Yellow
+
+try {
+    # 使用 Start-Process 启动后台进程
+    $claudeArgs = @(
+        "--print",
+        "--permission-mode", "bypassPermissions",
+        $prompt
+    )
+    
+    $process = Start-Process -FilePath "claude" `
+        -ArgumentList $claudeArgs `
+        -WorkingDirectory $worktreePath `
+        -NoNewWindow `
+        -RedirectStandardOutput (Join-Path $worktreePath "claude-output.log") `
+        -RedirectStandardError (Join-Path $worktreePath "claude-error.log") `
+        -PassThru
+    
+    $taskRecord.pid = $process.Id
+    
+    # 保存 PID 到文件
+    $pidFile = Join-Path $RepoRoot ".agent-tasks/$TaskId.pid"
+    $process.Id | Out-File $pidFile
+    
+    Write-Host "✅ Claude Code started with PID: $($process.Id)" -ForegroundColor Green
+} catch {
+    Write-Host "❌ Failed to start Claude Code: $_" -ForegroundColor Red
+    git worktree remove $worktreePath --force 2>$null
+    exit 1
+}
+
+# 更新任务文件
+$tasks.tasks += $taskRecord
+$tasks | ConvertTo-Json -Depth 10 | Out-File $TasksFile -Encoding utf8
+
+Write-Host ""
+Write-Host "✅ Task '$TaskId' started successfully!" -ForegroundColor Green
+Write-Host "   Worktree: $worktreePath" -ForegroundColor Gray
+Write-Host "   Branch: $branchName" -ForegroundColor Gray
+Write-Host "   PID: $($process.Id)" -ForegroundColor Gray
+Write-Host ""
+Write-Host "💡 Tips:" -ForegroundColor Cyan
+Write-Host "   Check status: ./agent.ps1 status" -ForegroundColor Gray
+Write-Host "   View logs: Get-Content $worktreePath/claude-output.log" -ForegroundColor Gray
+Write-Host "   Kill task: Stop-Process -Id $($process.Id)" -ForegroundColor Gray

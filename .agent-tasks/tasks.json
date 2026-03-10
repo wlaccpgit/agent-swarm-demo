@@ -7,7 +7,7 @@
     "notifyOnComplete": true,
     "repoPath": "C:/Users/wlxia/.openclaw/workspace/agent-swarm",
     "worktreesPath": "C:/Users/wlxia/.openclaw/workspace/agent-swarm/worktrees",
-    "defaultAgent": "codex",
+    "defaultAgent": "claude-code",
     "agents": {
       "codex": {
         "command": "codex",
