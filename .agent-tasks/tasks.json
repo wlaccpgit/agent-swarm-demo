@@ -1,0 +1,33 @@
+{
+  "tasks": [],
+  "config": {
+    "maxConcurrentAgents": 4,
+    "maxRetries": 3,
+    "checkIntervalMs": 600000,
+    "notifyOnComplete": true,
+    "repoPath": "C:/Users/wlxia/.openclaw/workspace/agent-swarm",
+    "worktreesPath": "C:/Users/wlxia/.openclaw/workspace/agent-swarm/worktrees",
+    "defaultAgent": "codex",
+    "agents": {
+      "codex": {
+        "command": "codex",
+        "model": "gpt-4.1",
+        "strengths": ["backend", "bug-fixes", "refactoring", "complex-logic"],
+        "description": "主力 - 后端逻辑、复杂 bug、多文件重构"
+      },
+      "claude-code": {
+        "command": "claude",
+        "model": "claude-opus-4",
+        "strengths": ["frontend", "git-operations", "quick-fixes"],
+        "description": "速度型 - 前端工作、git 操作"
+      },
+      "gemini": {
+        "command": "gemini",
+        "model": "gemini-2.0-flash",
+        "strengths": ["design", "ui", "css"],
+        "description": "设计师 - UI 设计、样式"
+      }
+    }
+  },
+  "history": []
+}

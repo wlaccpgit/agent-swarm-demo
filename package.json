@@ -1,0 +1,12 @@
+{
+  "name": "demo-saas-app",
+  "version": "1.0.0",
+  "description": "Demo SaaS app for Agent Swarm testing",
+  "scripts": {
+    "dev": "node src/index.js",
+    "test": "node --test",
+    "lint": "echo 'linting...'",
+    "build": "echo 'building...'"
+  },
+  "type": "module"
+}
